@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>plane game maybe?</title>
+    <style>
+        body {
+            margin: 0; overflow: hidden; /* please scrollbars go away */
+        }
+    </style>
+    <script type="importmap">
+        {
+        "imports": {
+        "three": "https://unpkg.com/three@0.182.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.182.0/examples/jsm/",
+        "utils": "./utils.js",
+        "plane": "./Plane.js",
+        "input": "./Input.js",
+        "world": "./World.js"
+        }
+        }
+    </script>
+</head>
+
+<body>
+<script type="module">
+    import {createWorld} from "world";
+    import {Plane} from "plane";
+    import { keys } from "input";
+    import * as THREE from 'three'
+    const minSpeed = -0.05;
+    const normalSpeed = -0.1;
+    const maxSpeed = -0.3;
+    let speed = -0.1;
+    let targetSpeed = speed;
+
+    let gyro = {x: 0, y: 0, z: 0};
+
+    const clock = new THREE.Clock();
+
+    const socket = new WebSocket("ws://ESP_IP:81");
+
+    socket.onopen = () => {
+        console.log("connected!!!");
+    }
+
+    socket.onmessage = (event) => {
+        const rotationData = JSON.parse(event.data);
+        gyro.x = rotationData.x;
+        gyro.y = rotationData.y;
+        gyro.z = rotationData.z;
+    }
+
+    socket.onerror = (error) => {
+        console.error("ws error", error);
+    }
+
+    const { scene, camera, renderer } = createWorld();
+    const plane = new Plane(camera);
+    scene.add(plane.mesh);
+
+    function getDeltaRotation(gyro, dt){
+        return {x: gyro.x * dt, y: gyro.y * dt, z: gyro.z * dt};
+    };
+
+    function animate(){
+        requestAnimationFrame(animate);
+
+        const dt = clock.getDelta();
+
+        targetSpeed = normalSpeed;
+        if (keys.w === true) {
+            targetSpeed = maxSpeed;
+        }
+        if (keys.s === true) {
+            targetSpeed = minSpeed;
+        }
+
+        const deltaRotation = getDeltaRotation(gyro, dt);
+        plane.updateRotation(deltaRotation); // update the plane rotation
+
+        speed += (targetSpeed - speed) * 0.05; //interpolate speed
+        plane.mesh.translateZ(speed); // move the plane forward
+       
+        camera.fov += (75 + speed*-50 - camera.fov) * 0.05; //update camera fov for speed feel
+        camera.updateProjectionMatrix();
+
+
+        renderer.render(scene, camera);
+    }
+
+    animate();
+
+</script>
+</body>
+
+</html>
